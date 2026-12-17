@@ -20,6 +20,7 @@ use PHPUnit\Framework\TestCase;
 use RdKafka\Message;
 use Symfony\Component\Messenger\Envelope;
 use Symfony\Component\Messenger\Exception\TransportException;
+use Symfony\Component\Messenger\Stamp\StampInterface;
 use Symfony\Component\Messenger\Transport\Serialization\PhpSerializer;
 use Symfony\Component\Messenger\Transport\Serialization\SerializerInterface;
 
@@ -75,6 +76,40 @@ final class KafkaTransportSenderTest extends TestCase
         $result = $this->sender->send($envelope);
 
         $this->assertSame($envelope, $result);
+    }
+
+    public function test_resending_a_received_message_keeps_its_key(): void
+    {
+        $message = new Message();
+        $message->key = 'received-key';
+
+        $this->assertSame('received-key', $this->keyProducedFor(new KafkaMessageStamp($message)));
+    }
+
+    public function test_key_stamp_overrides_the_key_of_a_received_message(): void
+    {
+        $message = new Message();
+        $message->key = 'received-key';
+
+        $this->assertSame('new-key', $this->keyProducedFor(new KafkaMessageStamp($message), new KafkaMessageKeyStamp('new-key')));
+    }
+
+    private function keyProducedFor(StampInterface ...$stamps): ?string
+    {
+        $this->serializer->method('encode')->willReturn([
+            'body' => 'encoded_body',
+            'headers' => [MessageSerializer::identifierHeaderKey() => 'message_type'],
+        ]);
+        $producedKey = null;
+        $this->connection->expects($this->once())
+            ->method('produce')
+            ->willReturnCallback(function ($partition, $messageFlags, $body, $key) use (&$producedKey): void {
+                $producedKey = $key;
+            });
+
+        (new KafkaTransportSender($this->connection, null, $this->serializer))->send(new Envelope(new \stdClass(), $stamps));
+
+        return $producedKey;
     }
 
     public function test_send_with_schema_registry_and_php_serializer_throws_exception(): void

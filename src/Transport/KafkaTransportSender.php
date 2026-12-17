@@ -54,7 +54,7 @@ final class KafkaTransportSender implements SenderInterface
         if ($messageStamp = $envelope->last(KafkaMessageStamp::class)) {
             $partition = $messageStamp->partition ?? null;
             $messageFlags = $messageStamp->messageFlags ?? null;
-            $key = $messageStamp->key ?? null;
+            $key = $messageStamp->message()->key ?? null;
         }
 
         if ($keyStamp = $envelope->last(KafkaMessageKeyStamp::class)) {
