@@ -518,6 +518,29 @@ class KafkaConnectionTest extends TestCase
         $this->setPropertyValue($this->connection, 'consumer', $this->consumer);
     }
 
+    public function test_produce_only_sends_to_the_source_topic(): void
+    {
+        $this->producer->method('flush')->willReturn(\RD_KAFKA_RESP_ERR_NO_ERROR);
+        $this->producer->expects($this->once())
+            ->method('newTopic')
+            ->with('test-topic-2')
+            ->willReturn($this->producerTopic);
+        $this->injectMockProducer();
+
+        $this->connection->produce(0, 0, null, 'test-key', sourceTopic: 'test-topic-2');
+    }
+
+    public function test_produce_ignores_a_source_topic_of_another_transport(): void
+    {
+        $this->producer->method('flush')->willReturn(\RD_KAFKA_RESP_ERR_NO_ERROR);
+        $this->producer->expects($this->exactly(2))
+            ->method('newTopic')
+            ->willReturn($this->producerTopic);
+        $this->injectMockProducer();
+
+        $this->connection->produce(0, 0, null, 'test-key', sourceTopic: 'another-topic');
+    }
+
     public function test_produce_sends_a_null_body(): void
     {
         $this->producer->method('newTopic')->willReturn($this->producerTopic);

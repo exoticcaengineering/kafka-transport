@@ -175,6 +175,7 @@ class KafkaConnection
 
     /**
      * @param array<string, string> $headers
+     * @param ?string $sourceTopic when it's one of the transport's topics, the message is only sent there
      * @throws \RdKafka\Exception
      */
     public function produce(
@@ -186,11 +187,16 @@ class KafkaConnection
         bool     $forceFlush = true,
         ?string  $identifier = null,
         ?callable $beforeProduceConvertBody = null,
+        ?string  $sourceTopic = null,
     ): void {
         $producer = $this->getProducer();
         $topicFromRouting = null !== $identifier
             ? $this->generalSetting->producer->routing[$identifier] ?? null
             : null;
+
+        if (\in_array($sourceTopic, $this->generalSetting->producer->topics, true)) {
+            $topicFromRouting = $sourceTopic;
+        }
 
         foreach ($this->generalSetting->producer->topics as $topic) {
             if ($topicFromRouting && $topic != $topicFromRouting) {

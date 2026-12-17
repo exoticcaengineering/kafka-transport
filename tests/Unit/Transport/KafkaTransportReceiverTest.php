@@ -401,11 +401,13 @@ final class KafkaTransportReceiverTest extends TestCase
     {
         $resent = null;
         $this->connection->method('get')->willReturnCallback(function () use (&$resent) {
-            return [$resent ?? RdKafkaMessageMother::create(key: '123', headers: [])];
+            return [$resent ?? RdKafkaMessageMother::create(topic_name: 'source-topic', key: '123', headers: [])];
         });
         $this->connection->expects($this->once())
             ->method('produce')
-            ->willReturnCallback(function ($partition, $messageFlags, $body, $key, $headers) use (&$resent): void {
+            ->willReturnCallback(function (...$args) use (&$resent): void {
+                [, , $body, $key, $headers] = $args;
+                $this->assertSame('source-topic', $args[8]);
                 $resent = RdKafkaMessageMother::create(payload: $body, key: $key, headers: $headers);
             });
 

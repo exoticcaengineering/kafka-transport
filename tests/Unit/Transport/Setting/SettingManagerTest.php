@@ -442,5 +442,10 @@ class SettingManagerTest extends TestCase
         yield 'not a string' => [true];
         yield 'missing class' => ['App\Missing'];
         yield 'class without fromKey' => [TestMessage::class];
+        yield 'fromKey with more required arguments' => [(new class () {
+            public static function fromKey(string $key, string $other): void
+            {
+            }
+        })::class];
     }
 }

@@ -164,11 +164,13 @@ class SettingManager
         if (null !== $options['tombstone'] && (
             !\is_string($options['tombstone'])
             || !class_exists($options['tombstone'])
+            || !method_exists($options['tombstone'], 'fromKey')
             || !\is_callable([$options['tombstone'], 'fromKey'])
+            || (new \ReflectionMethod($options['tombstone'], 'fromKey'))->getNumberOfRequiredParameters() > 1
         )) {
             throw new \InvalidArgumentException(
                 sprintf(
-                    'The "tombstone" option must be a class with a static "fromKey" method, "%s" %s.',
+                    'The "tombstone" option must be a class with a static "fromKey" method that only requires the key, "%s" %s.',
                     \is_string($options['tombstone']) ? $options['tombstone'] : gettype($options['tombstone']),
                     $contextErrorMessage
                 )
