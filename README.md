@@ -151,6 +151,11 @@ final class ItemDeleted
     {
     }
 
+    public static function eventName(): string
+    {
+        return 'item.deleted';
+    }
+
     public static function fromKey(string $key): self
     {
         return new self((int) $key);
@@ -158,8 +163,9 @@ final class ItemDeleted
 }
 ```
 
-- Every tombstone of the transport's topics is converted to that class, whatever its identifier header is, so `routing` doesn't need an entry for it. Its headers aren't turned into stamps.
+- Every tombstone of the transport's topics is converted to that class, whatever its identifier header is, so `routing` doesn't need an entry for it.
 - A tombstone without a key, or a `fromKey()` that throws, is handled like any message that fails to decode (see `dlq_topic`).
+- If its handler fails, the message is resent as a tombstone with the same key, both on retry and to a Kafka failure transport. For that, the class needs the `staticMethod` identifier method (`eventName` in the example), and the failure transport's consumer needs the `tombstone` option too.
 - Without the option, a null value gets no special treatment: it's skipped if its identifier isn't in `routing`, and otherwise goes through the serializer, which usually fails.
 - It's only accepted per transport, not in the global `exoticca_kafka_messenger.consumer` config.
 

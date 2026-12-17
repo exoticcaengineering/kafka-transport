@@ -8,7 +8,10 @@ use Avro\SchemaRegistry\ClientError;
 use Avro\SchemaRegistry\Model\Error;
 use Exoticca\KafkaMessenger\SchemaRegistry\SchemaRegistryManager;
 use Exoticca\KafkaMessenger\Transport\Metadata\KafkaMetadataHookInterface;
+use Exoticca\KafkaMessenger\Transport\Serializer\MessageSerializer;
+use Exoticca\KafkaMessenger\Transport\Stamp\KafkaMessageKeyStamp;
 use Exoticca\KafkaMessenger\Transport\Stamp\KafkaMessageStamp;
+use Exoticca\KafkaMessenger\Transport\Stamp\KafkaTombstoneStamp;
 use Psr\Log\LoggerInterface;
 use RdKafka\Message;
 use Symfony\Component\Messenger\Envelope;
@@ -102,11 +105,21 @@ final class KafkaTransportReceiver implements ReceiverInterface
 
     private function decodeTombstone(Message $message): Envelope
     {
-        if (null === $message->key || '' === $message->key) {
+        if (null === $message->key) {
             throw new TransportException('Tombstone received without a message key.');
         }
 
-        return new Envelope($this->tombstone::fromKey($message->key));
+        // The headers carry Messenger's retry count: without it, a failing tombstone would be retried forever.
+        $stamps = $this->serializer instanceof MessageSerializer
+            ? $this->serializer->decodeHeaders($message->headers ?? [])
+            : [];
+
+        // Messenger resends this envelope on retry and to failure transports: it must stay a tombstone.
+        return new Envelope($this->tombstone::fromKey($message->key), [
+            ...array_values($stamps),
+            new KafkaMessageKeyStamp($message->key),
+            new KafkaTombstoneStamp(),
+        ]);
     }
 
     /**

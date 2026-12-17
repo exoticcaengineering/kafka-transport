@@ -10,6 +10,11 @@ final class TestTombstone
     {
     }
 
+    public static function eventName(): string
+    {
+        return 'test.tombstone';
+    }
+
     public static function fromKey(string $key): self
     {
         return new self($key);

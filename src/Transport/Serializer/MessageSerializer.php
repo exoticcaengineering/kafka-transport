@@ -46,7 +46,7 @@ class MessageSerializer implements SerializerInterface
 
     public function decode(array $encodedEnvelope): Envelope
     {
-        $stamps = $this->decodeHeaders($encodedEnvelope);
+        $stamps = $this->decodeHeaders($encodedEnvelope['headers']);
         $identifier = (string)($stamps[KafkaMessageIdentifierStamp::class] ?? null);
 
         if (isset($this->routingMap[self::WILDCARD])) {
@@ -98,12 +98,11 @@ class MessageSerializer implements SerializerInterface
         return $referenceName;
     }
 
-    private function decodeHeaders(array $encodedEnvelope): array
+    public function decodeHeaders(array $headers): array
     {
         $stamps = [];
-        $customHeadersStamp = new KafkaCustomHeadersStamp();
 
-        foreach ($encodedEnvelope['headers'] as $name => $value) {
+        foreach ($headers as $name => $value) {
             if (str_starts_with($name, self::HEADER_SYMFONY_PREFIX)) {
                 $stamps += $this->deserializeSymfonyHeader($value);
                 continue;
@@ -113,7 +112,7 @@ class MessageSerializer implements SerializerInterface
                 continue;
             }
             if (str_starts_with($name, self::customAttributesHeaderKey())) {
-                $stamps[KafkaCustomHeadersStamp::class] = $this->extractCustomHeaders($value, $encodedEnvelope['headers'], $customHeadersStamp);
+                $stamps[KafkaCustomHeadersStamp::class] = $this->extractCustomHeaders($value, $headers);
             }
         }
 

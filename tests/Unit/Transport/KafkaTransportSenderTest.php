@@ -374,6 +374,21 @@ final class KafkaTransportSenderTest extends TestCase
         $this->sender->send($envelope);
     }
 
+    public function test_send_tombstone_accepts_an_empty_key(): void
+    {
+        $this->serializer->method('encode')->willReturn([
+            'body' => '{}',
+            'headers' => [MessageSerializer::identifierHeaderKey() => 'message_type'],
+        ]);
+        $this->connection->expects($this->once())
+            ->method('produce')
+            ->with(\RD_KAFKA_PARTITION_UA, \RD_KAFKA_CONF_OK, null, '');
+
+        $this->sender = new KafkaTransportSender($this->connection, null, $this->serializer);
+
+        $this->sender->send(new Envelope(new \stdClass(), [new KafkaMessageKeyStamp(''), new KafkaTombstoneStamp()]));
+    }
+
     public function test_send_tombstone_without_key_throws_exception(): void
     {
         $envelope = new Envelope(new \stdClass(), [new KafkaTombstoneStamp()]);

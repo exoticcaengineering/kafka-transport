@@ -64,7 +64,7 @@ final class KafkaTransportSender implements SenderInterface
 
         $isTombstone = null !== $envelope->last(KafkaTombstoneStamp::class);
 
-        if ($isTombstone && (null === $key || '' === $key)) {
+        if ($isTombstone && null === $key) {
             throw new TransportException('A tombstone needs a message key: add a KafkaMessageKeyStamp.');
         }
 
