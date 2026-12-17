@@ -358,6 +358,26 @@ final class KafkaTransportSenderTest extends TestCase
         $this->sender->send($envelope);
     }
 
+    public function test_resending_a_received_message_targets_its_source_topic(): void
+    {
+        $message = new Message();
+        $message->topic_name = 'source-topic';
+
+        $this->serializer->method('encode')->willReturn([
+            'body' => '{}',
+            'headers' => [MessageSerializer::identifierHeaderKey() => 'message_type'],
+        ]);
+        $this->connection->expects($this->once())
+            ->method('produce')
+            ->willReturnCallback(function (...$args): void {
+                $this->assertSame('{}', $args[2]);
+                $this->assertSame('source-topic', $args[8]);
+            });
+
+        (new KafkaTransportSender($this->connection, null, $this->serializer))
+            ->send(new Envelope(new \stdClass(), [new KafkaMessageStamp($message)]));
+    }
+
     public function test_send_tombstone_produces_a_null_body_without_avro(): void
     {
         $envelope = new Envelope(new \stdClass(), [new KafkaMessageKeyStamp('123'), new KafkaTombstoneStamp()]);

@@ -101,8 +101,8 @@ final class KafkaTransportSender implements SenderInterface
                 beforeProduceConvertBody: $isTombstone
                     ? null
                     : fn (string $topic) => $this->encodeWithSchemaRegistry($topic, $decodedEnvelope["body"], $avroRecordName, $targetVersion),
-                // A resent tombstone must not delete the same key in the transport's other topics.
-                sourceTopic: $isTombstone ? ($messageStamp?->message()->topic_name ?? null) : null,
+                // A resent message must not overwrite or delete the same key in the transport's other topics.
+                sourceTopic: $messageStamp?->message()->topic_name ?? null,
             );
         } catch (Exception $e) {
             throw new TransportException($e->getMessage(), 0, $e);
