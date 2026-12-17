@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Exoticca\KafkaMessenger\Tests\Unit\Transport\Setting;
 
 use Exoticca\KafkaMessenger\SchemaRegistry\Avro\AvroSubject;
+use Exoticca\KafkaMessenger\Tests\Fixtures\TestMessage;
 use Exoticca\KafkaMessenger\Transport\Setting\KafkaOptionList;
 use Exoticca\KafkaMessenger\Transport\Setting\SettingManager;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -423,5 +424,23 @@ class SettingManagerTest extends TestCase
 
         $this->assertEquals('all', $result['config']['acks']);
         $this->assertEquals('test-producer', $result['config']['client.id']);
+    }
+
+    #[DataProvider('invalidTombstones')]
+    public function test_throws_exception_for_invalid_tombstone(mixed $tombstone): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('The "tombstone" option must be a class with a static "fromKey" method');
+
+        $this->settingManager->setupConsumerOptions([
+            'consumer' => ['tombstone' => $tombstone, 'config' => ['group.id' => 'test-group']],
+        ], 'test context');
+    }
+
+    public static function invalidTombstones(): iterable
+    {
+        yield 'not a string' => [true];
+        yield 'missing class' => ['App\Missing'];
+        yield 'class without fromKey' => [TestMessage::class];
     }
 }

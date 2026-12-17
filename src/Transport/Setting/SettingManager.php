@@ -12,6 +12,7 @@ class SettingManager
         'validate_schema' => false,
         'dlq_topic' => null,
         'commit_on_receive' => false,
+        'tombstone' => null,
         'topics' => [],
         'routing' => [],
         'config' => [
@@ -155,6 +156,20 @@ class SettingManager
                 sprintf(
                     'The "topics" option type must be array, "%s" %s.',
                     gettype($options['topics']),
+                    $contextErrorMessage
+                )
+            );
+        }
+
+        if (null !== $options['tombstone'] && (
+            !\is_string($options['tombstone'])
+            || !class_exists($options['tombstone'])
+            || !\is_callable([$options['tombstone'], 'fromKey'])
+        )) {
+            throw new \InvalidArgumentException(
+                sprintf(
+                    'The "tombstone" option must be a class with a static "fromKey" method, "%s" %s.',
+                    \is_string($options['tombstone']) ? $options['tombstone'] : gettype($options['tombstone']),
                     $contextErrorMessage
                 )
             );

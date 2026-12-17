@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Exoticca\KafkaMessenger\Tests\Unit\Transport;
 
 use Exoticca\KafkaMessenger\Tests\Fixtures\TestMessage;
+use Exoticca\KafkaMessenger\Tests\Fixtures\TestTombstone;
 use Exoticca\KafkaMessenger\Transport\KafkaTransportSettingResolver;
 use Exoticca\KafkaMessenger\Transport\Setting\ConsumerSetting;
 use Exoticca\KafkaMessenger\Transport\Setting\GeneralSetting;
@@ -42,6 +43,7 @@ final class KafkaTransportSettingResolverTest extends TestCase
                     ['name' => 'message', 'class' => TestMessage::class],
                 ],
                 'config' => ['group.id' => 'test-group'],
+                'tombstone' => TestTombstone::class,
             ],
             'producer' => [
                 'routing' => [
@@ -58,6 +60,7 @@ final class KafkaTransportSettingResolverTest extends TestCase
         $this->assertEquals('kafka_test', $result->transportName);
         $this->assertEquals('getType', $result->staticMethodIdentifier);
         $this->assertEquals(['message' => TestMessage::class], $result->consumer->routing);
+        $this->assertSame(TestTombstone::class, $result->consumer->tombstone);
         $this->assertEquals(['message' => 'test-topic'], $result->producer->routing);
         $this->assertEquals(['message' => 'message_record'], $result->producer->avroRecords);
         $this->assertEquals(['test-topic'], $result->consumer->topics);

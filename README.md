@@ -127,6 +127,45 @@ Meant for one-shot workers, like a Kubernetes Job running `messenger:consume <tr
 
 It can't be combined with static membership (`group.instance.id`): librdkafka doesn't send LeaveGroup for static members, so their partitions would stay reserved while the message is handled. It's also only accepted per transport, not in the global `exoticca_kafka_messenger.consumer` config, which applies to every transport.
 
+### Tombstones
+
+In a compacted topic, a message with a key and a null value (a tombstone) tells Kafka to remove that key.
+
+To send one, dispatch a message with its key and `KafkaTombstoneStamp`. The body isn't sent or encoded with Avro, but the headers are. Sending a tombstone without a key throws a `TransportException`.
+
+```php
+$bus->dispatch($event, [new KafkaMessageKeyStamp('123'), new KafkaTombstoneStamp()]);
+```
+
+To consume them, set the class they are converted to. It needs a static `fromKey(string $key)` method that returns the message:
+
+```yaml
+    consumer:
+      tombstone: 'Exoticca\Domain\Event\OfferPurged'
+```
+
+```php
+final class OfferPurged
+{
+    public function __construct(public readonly int $offerId)
+    {
+    }
+
+    public static function fromKey(string $key): self
+    {
+        return new self((int) $key);
+    }
+}
+```
+
+- Every tombstone of the transport's topics is converted to that class, whatever its identifier header is, so `routing` doesn't need an entry for it. Its headers aren't turned into stamps.
+- A tombstone without a key, or a `fromKey()` that throws, is handled like any message that fails to decode (see `dlq_topic`).
+- Without the option, a null value gets no special treatment: it's skipped if its identifier isn't in `routing`, and otherwise goes through the serializer, which usually fails.
+- It's only accepted per transport, not in the global `exoticca_kafka_messenger.consumer` config.
+
+> [!IMPORTANT]
+> Update the consumers of a topic before its producer starts sending tombstones.
+
 ### Delivery errors
 
 Sending a message flushes the producer and checks the delivery report of every message produced since the last flush. If the broker rejected any of them (the topic doesn't exist and auto-creation is disabled, missing ACLs, message too large, authentication errors...), the send throws a `TransportException` with the error and the topic, so Messenger doesn't acknowledge the message and it can be retried. If the broker is unreachable, the flush times out and throws too.

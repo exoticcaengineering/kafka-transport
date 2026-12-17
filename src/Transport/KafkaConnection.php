@@ -74,7 +74,8 @@ class KafkaConnection
                     $messageIdentifier = $kafkaMessage->headers[MessageSerializer::identifierHeaderKey()] ?? null;
                     $forceAckByRoutingMap = false;
 
-                    $messageFoundInRouting = false;
+                    // A tombstone may come from a producer that doesn't set the identifier header.
+                    $messageFoundInRouting = null === $kafkaMessage->payload && null !== $this->generalSetting->consumer->tombstone;
                     foreach ($this->generalSetting->consumer->routing as $name => $class) {
                         if ($name == self::WILDCARD_ROUTING) {
                             $messageFoundInRouting = true;
@@ -179,7 +180,7 @@ class KafkaConnection
     public function produce(
         int      $partition,
         int      $messageFlags,
-        string   $body,
+        ?string  $body,
         ?string  $key = null,
         array    $headers = [],
         bool     $forceFlush = true,

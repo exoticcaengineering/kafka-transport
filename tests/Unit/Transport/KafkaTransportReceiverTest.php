@@ -7,8 +7,11 @@ namespace Exoticca\KafkaMessenger\Tests\Unit\Transport;
 use Avro\SchemaRegistry\ClientError;
 use Avro\SchemaRegistry\Model\Error;
 use Exoticca\KafkaMessenger\SchemaRegistry\SchemaRegistryManager;
+use Exoticca\KafkaMessenger\Tests\Fixtures\TestTombstone;
+use Exoticca\KafkaMessenger\Tests\ObjectMother\RdKafkaMessageMother;
 use Exoticca\KafkaMessenger\Transport\KafkaConnection;
 use Exoticca\KafkaMessenger\Transport\KafkaTransportReceiver;
+use Exoticca\KafkaMessenger\Transport\Metadata\KafkaMetadataHookInterface;
 use Exoticca\KafkaMessenger\Transport\Stamp\KafkaMessageStamp;
 use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -349,5 +352,79 @@ final class KafkaTransportReceiverTest extends TestCase
         );
 
         $this->receiver->reject($envelope);
+    }
+
+    public function test_get_with_tombstone_builds_the_configured_message_from_the_key(): void
+    {
+        $message = RdKafkaMessageMother::create(key: '123', headers: []);
+
+        $this->connection->method('get')->willReturn([$message]);
+        $this->schemaRegistryManager->expects($this->never())->method('decode');
+        $this->serializer->expects($this->never())->method('decode');
+        $metadata = $this->createMock(KafkaMetadataHookInterface::class);
+        $metadata->expects($this->once())->method('afterConsume')->willReturnArgument(0);
+
+        $this->receiver = new KafkaTransportReceiver(
+            connection: $this->connection,
+            metadata: $metadata,
+            serializer: $this->serializer,
+            schemaRegistryManager: $this->schemaRegistryManager,
+            tombstone: TestTombstone::class,
+        );
+
+        $result = iterator_to_array($this->receiver->get());
+
+        $this->assertCount(1, $result);
+        $this->assertEquals(new TestTombstone('123'), $result[0]->getMessage());
+        $this->assertSame($message, $result[0]->last(KafkaMessageStamp::class)->message());
+    }
+
+    public function test_get_with_tombstone_without_key_sends_to_dlq_and_acks(): void
+    {
+        $message = RdKafkaMessageMother::create(headers: []);
+
+        $this->connection->method('get')->willReturn([$message]);
+        $this->connection->expects($this->once())->method('produceToDlq')->with($message);
+        $this->connection->expects($this->once())->method('ack')->with($message);
+
+        $this->receiver = new KafkaTransportReceiver(
+            connection: $this->connection,
+            serializer: $this->serializer,
+            tombstone: TestTombstone::class,
+        );
+
+        $this->assertEmpty(iterator_to_array($this->receiver->get()));
+    }
+
+    public function test_get_with_payload_ignores_the_tombstone_option(): void
+    {
+        $message = RdKafkaMessageMother::create(payload: '{"data":"test"}', key: '123', headers: []);
+        $decoded = new \stdClass();
+
+        $this->connection->method('get')->willReturn([$message]);
+        $this->serializer->expects($this->once())->method('decode')->willReturn(new Envelope($decoded));
+
+        $this->receiver = new KafkaTransportReceiver(
+            connection: $this->connection,
+            serializer: $this->serializer,
+            tombstone: TestTombstone::class,
+        );
+
+        $this->assertSame($decoded, iterator_to_array($this->receiver->get())[0]->getMessage());
+    }
+
+    public function test_get_with_null_payload_and_no_tombstone_option_uses_the_serializer(): void
+    {
+        $message = RdKafkaMessageMother::create(key: '123', headers: []);
+
+        $this->connection->method('get')->willReturn([$message]);
+        $this->serializer->expects($this->once())
+            ->method('decode')
+            ->with(['body' => null, 'headers' => []])
+            ->willReturn(new Envelope(new \stdClass()));
+
+        $this->receiver = new KafkaTransportReceiver(connection: $this->connection, serializer: $this->serializer);
+
+        $this->assertCount(1, iterator_to_array($this->receiver->get()));
     }
 }

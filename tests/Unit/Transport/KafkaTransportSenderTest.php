@@ -14,6 +14,7 @@ use Exoticca\KafkaMessenger\Transport\Stamp\KafkaMessageKeyStamp;
 use Exoticca\KafkaMessenger\Transport\Stamp\KafkaMessageStamp;
 use Exoticca\KafkaMessenger\Transport\Stamp\KafkaMessageVersionStamp;
 use Exoticca\KafkaMessenger\Transport\Stamp\KafkaNoFlushStamp;
+use Exoticca\KafkaMessenger\Transport\Stamp\KafkaTombstoneStamp;
 use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
@@ -353,6 +354,40 @@ final class KafkaTransportSenderTest extends TestCase
             $this->schemaRegistryManager,
             ['exoticca.booking.created' => 'booking_created']
         );
+
+        $this->sender->send($envelope);
+    }
+
+    public function test_send_tombstone_produces_a_null_body_without_avro(): void
+    {
+        $envelope = new Envelope(new \stdClass(), [new KafkaMessageKeyStamp('123'), new KafkaTombstoneStamp()]);
+        $headers = [MessageSerializer::identifierHeaderKey() => 'message_type'];
+
+        $this->serializer->method('encode')->willReturn(['body' => '{"id":123}', 'headers' => $headers]);
+        $this->schemaRegistryManager->expects($this->never())->method('encode');
+        $this->connection->expects($this->once())
+            ->method('produce')
+            ->with(\RD_KAFKA_PARTITION_UA, \RD_KAFKA_CONF_OK, null, '123', $headers, true, 'message_type', null);
+
+        $this->sender = new KafkaTransportSender($this->connection, null, $this->serializer, $this->schemaRegistryManager);
+
+        $this->sender->send($envelope);
+    }
+
+    public function test_send_tombstone_without_key_throws_exception(): void
+    {
+        $envelope = new Envelope(new \stdClass(), [new KafkaTombstoneStamp()]);
+
+        $this->serializer->method('encode')->willReturn([
+            'body' => '{"id":123}',
+            'headers' => [MessageSerializer::identifierHeaderKey() => 'message_type'],
+        ]);
+        $this->connection->expects($this->never())->method('produce');
+
+        $this->sender = new KafkaTransportSender($this->connection, null, $this->serializer);
+
+        $this->expectException(TransportException::class);
+        $this->expectExceptionMessage('A tombstone needs a message key');
 
         $this->sender->send($envelope);
     }
