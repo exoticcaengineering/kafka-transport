@@ -16,6 +16,7 @@ use Exoticca\KafkaMessenger\Transport\Stamp\KafkaMessageVersionStamp;
 use Exoticca\KafkaMessenger\Transport\Stamp\KafkaNoFlushStamp;
 use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use RdKafka\Message;
 use Symfony\Component\Messenger\Envelope;
@@ -78,12 +79,15 @@ final class KafkaTransportSenderTest extends TestCase
         $this->assertSame($envelope, $result);
     }
 
-    public function test_resending_a_received_message_keeps_its_key(): void
+    #[TestWith(['received-key'])]
+    #[TestWith([''])]
+    #[TestWith([null])]
+    public function test_resending_a_received_message_keeps_its_key(?string $key): void
     {
         $message = new Message();
-        $message->key = 'received-key';
+        $message->key = $key;
 
-        $this->assertSame('received-key', $this->keyProducedFor(new KafkaMessageStamp($message)));
+        $this->assertSame($key, $this->keyProducedFor(new KafkaMessageStamp($message)));
     }
 
     public function test_key_stamp_overrides_the_key_of_a_received_message(): void
