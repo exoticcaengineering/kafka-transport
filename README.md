@@ -141,13 +141,13 @@ To consume them, set the class they are converted to. It needs a static `fromKey
 
 ```yaml
     consumer:
-      tombstone: 'Exoticca\Domain\Event\OfferPurged'
+      tombstone: 'App\Message\ItemDeleted'
 ```
 
 ```php
-final class OfferPurged
+final class ItemDeleted
 {
-    public function __construct(public readonly int $offerId)
+    public function __construct(public readonly int $itemId)
     {
     }
 
