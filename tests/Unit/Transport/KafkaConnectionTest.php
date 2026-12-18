@@ -530,6 +530,21 @@ class KafkaConnectionTest extends TestCase
         $this->connection->produce(0, 0, null, 'test-key', sourceTopic: 'test-topic-2');
     }
 
+    public function test_produce_only_sends_to_a_source_topic_named_like_a_number(): void
+    {
+        $this->connection = new KafkaConnection(GeneralSettingMother::create([
+            'producer' => ['topics' => ['0', '00']],
+        ]));
+        $this->producer->method('flush')->willReturn(\RD_KAFKA_RESP_ERR_NO_ERROR);
+        $this->producer->expects($this->once())
+            ->method('newTopic')
+            ->with('0')
+            ->willReturn($this->producerTopic);
+        $this->injectMockProducer();
+
+        $this->connection->produce(0, 0, null, 'test-key', sourceTopic: '0');
+    }
+
     public function test_produce_ignores_a_source_topic_of_another_transport(): void
     {
         $this->producer->method('flush')->willReturn(\RD_KAFKA_RESP_ERR_NO_ERROR);

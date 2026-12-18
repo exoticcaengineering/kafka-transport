@@ -199,7 +199,7 @@ class KafkaConnection
         }
 
         foreach ($this->generalSetting->producer->topics as $topic) {
-            if ($topicFromRouting && $topic != $topicFromRouting) {
+            if (null !== $topicFromRouting && (string) $topic !== (string) $topicFromRouting) {
                 continue;
             }
 
