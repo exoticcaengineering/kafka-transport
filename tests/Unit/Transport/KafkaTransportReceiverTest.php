@@ -360,6 +360,7 @@ final class KafkaTransportReceiverTest extends TestCase
 
     public function test_get_with_tombstone_builds_the_configured_message_from_the_key(): void
     {
+        $this->serializer = $this->createMock(MessageSerializer::class);
         $message = RdKafkaMessageMother::create(key: '123', headers: []);
 
         $this->connection->method('get')->willReturn([$message]);
@@ -385,6 +386,7 @@ final class KafkaTransportReceiverTest extends TestCase
 
     public function test_get_with_tombstone_accepts_an_empty_key(): void
     {
+        $this->serializer = $this->createMock(MessageSerializer::class);
         $this->connection->method('get')->willReturn([RdKafkaMessageMother::create(key: '', headers: [])]);
         $this->connection->expects($this->never())->method('ack');
 
@@ -405,9 +407,18 @@ final class KafkaTransportReceiverTest extends TestCase
         });
         $this->connection->expects($this->once())
             ->method('produce')
-            ->willReturnCallback(function (...$args) use (&$resent): void {
-                [, , $body, $key, $headers] = $args;
-                $this->assertSame('source-topic', $args[8]);
+            ->willReturnCallback(function (
+                int $partition,
+                int $messageFlags,
+                ?string $body,
+                ?string $key,
+                array $headers,
+                bool $forceFlush,
+                ?string $identifier,
+                ?callable $beforeProduceConvertBody,
+                ?string $sourceTopic,
+            ) use (&$resent): void {
+                $this->assertSame('source-topic', $sourceTopic);
                 $resent = RdKafkaMessageMother::create(payload: $body, key: $key, headers: $headers);
             });
 
@@ -432,6 +443,7 @@ final class KafkaTransportReceiverTest extends TestCase
 
     public function test_get_with_tombstone_without_key_sends_to_dlq_and_acks(): void
     {
+        $this->serializer = $this->createMock(MessageSerializer::class);
         $message = RdKafkaMessageMother::create(headers: []);
 
         $this->connection->method('get')->willReturn([$message]);
@@ -449,6 +461,7 @@ final class KafkaTransportReceiverTest extends TestCase
 
     public function test_get_with_payload_ignores_the_tombstone_option(): void
     {
+        $this->serializer = $this->createMock(MessageSerializer::class);
         $message = RdKafkaMessageMother::create(payload: '{"data":"test"}', key: '123', headers: []);
         $decoded = new \stdClass();
 
@@ -462,6 +475,13 @@ final class KafkaTransportReceiverTest extends TestCase
         );
 
         $this->assertSame($decoded, iterator_to_array($this->receiver->get())[0]->getMessage());
+    }
+
+    public function test_tombstone_option_needs_the_message_serializer(): void
+    {
+        $this->expectException(\LogicException::class);
+
+        new KafkaTransportReceiver(connection: $this->connection, serializer: $this->serializer, tombstone: TestTombstone::class);
     }
 
     public function test_get_with_null_payload_and_no_tombstone_option_uses_the_serializer(): void

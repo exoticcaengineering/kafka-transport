@@ -369,9 +369,19 @@ final class KafkaTransportSenderTest extends TestCase
         ]);
         $this->connection->expects($this->once())
             ->method('produce')
-            ->willReturnCallback(function (...$args): void {
-                $this->assertSame('{}', $args[2]);
-                $this->assertSame('source-topic', $args[8]);
+            ->willReturnCallback(function (
+                int $partition,
+                int $messageFlags,
+                ?string $body,
+                ?string $key,
+                array $headers,
+                bool $forceFlush,
+                ?string $identifier,
+                ?callable $beforeProduceConvertBody,
+                ?string $sourceTopic,
+            ): void {
+                $this->assertSame('{}', $body);
+                $this->assertSame('source-topic', $sourceTopic);
             });
 
         (new KafkaTransportSender($this->connection, null, $this->serializer))

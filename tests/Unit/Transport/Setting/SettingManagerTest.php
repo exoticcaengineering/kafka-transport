@@ -6,6 +6,7 @@ namespace Exoticca\KafkaMessenger\Tests\Unit\Transport\Setting;
 
 use Exoticca\KafkaMessenger\SchemaRegistry\Avro\AvroSubject;
 use Exoticca\KafkaMessenger\Tests\Fixtures\TestMessage;
+use Exoticca\KafkaMessenger\Tests\Fixtures\TestTombstone;
 use Exoticca\KafkaMessenger\Transport\Setting\KafkaOptionList;
 use Exoticca\KafkaMessenger\Transport\Setting\SettingManager;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -444,6 +445,41 @@ class SettingManagerTest extends TestCase
         yield 'class without fromKey' => [TestMessage::class];
         yield 'fromKey with more required arguments' => [(new class () {
             public static function fromKey(string $key, string $other): void
+            {
+            }
+        })::class];
+        yield 'fromKey without a string key' => [(new class () {
+            public static function fromKey(int $key): void
+            {
+            }
+        })::class];
+        yield 'non-static fromKey' => [(new class () {
+            public function fromKey(string $key): void
+            {
+            }
+        })::class];
+    }
+
+    #[DataProvider('validTombstones')]
+    public function test_accepts_a_valid_tombstone(string $tombstone): void
+    {
+        $result = $this->settingManager->setupConsumerOptions([
+            'consumer' => ['tombstone' => $tombstone, 'config' => ['group.id' => 'test-group']],
+        ], 'test context');
+
+        $this->assertSame($tombstone, $result['tombstone']);
+    }
+
+    public static function validTombstones(): iterable
+    {
+        yield 'string key' => [TestTombstone::class];
+        yield 'untyped key' => [(new class () {
+            public static function fromKey($key): void
+            {
+            }
+        })::class];
+        yield 'union with string' => [(new class () {
+            public static function fromKey(int|string $key): void
             {
             }
         })::class];

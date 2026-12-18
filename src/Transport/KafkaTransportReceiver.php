@@ -34,6 +34,10 @@ final class KafkaTransportReceiver implements ReceiverInterface
         private ?LoggerInterface $logger = null,
         private ?string $tombstone = null,
     ) {
+        // Tombstones keep Messenger's retry count in their headers: without it, a failing one would be retried forever.
+        if (null !== $tombstone && !$serializer instanceof MessageSerializer) {
+            throw new \LogicException(sprintf('The "tombstone" option needs the %s serializer.', MessageSerializer::class));
+        }
     }
 
     public function get(array $queues = []): iterable
@@ -109,14 +113,12 @@ final class KafkaTransportReceiver implements ReceiverInterface
             throw new TransportException('Tombstone received without a message key.');
         }
 
-        // The headers carry Messenger's retry count: without it, a failing tombstone would be retried forever.
-        $stamps = $this->serializer instanceof MessageSerializer
-            ? $this->serializer->decodeHeaders($message->headers ?? [])
-            : [];
+        /** @var MessageSerializer $serializer checked in the constructor */
+        $serializer = $this->serializer;
 
         // Messenger resends this envelope on retry and to failure transports: it must stay a tombstone.
         return new Envelope($this->tombstone::fromKey($message->key), [
-            ...array_values($stamps),
+            ...array_values($serializer->decodeHeaders($message->headers ?? [])),
             new KafkaMessageKeyStamp($message->key),
             new KafkaTombstoneStamp(),
         ]);

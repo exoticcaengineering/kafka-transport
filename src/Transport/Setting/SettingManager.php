@@ -163,14 +163,12 @@ class SettingManager
 
         if (null !== $options['tombstone'] && (
             !\is_string($options['tombstone'])
-            || !class_exists($options['tombstone'])
-            || !method_exists($options['tombstone'], 'fromKey')
             || !\is_callable([$options['tombstone'], 'fromKey'])
-            || (new \ReflectionMethod($options['tombstone'], 'fromKey'))->getNumberOfRequiredParameters() > 1
+            || !self::fromKeyOnlyRequiresAStringKey($options['tombstone'])
         )) {
             throw new \InvalidArgumentException(
                 sprintf(
-                    'The "tombstone" option must be a class with a static "fromKey" method that only requires the key, "%s" %s.',
+                    'The "tombstone" option must be a class with a static "fromKey" method that only requires the key, as a string, "%s" %s.',
                     \is_string($options['tombstone']) ? $options['tombstone'] : gettype($options['tombstone']),
                     $contextErrorMessage
                 )
@@ -265,6 +263,27 @@ class SettingManager
         }
     }
 
+
+    private static function fromKeyOnlyRequiresAStringKey(string $class): bool
+    {
+        $method = new \ReflectionMethod($class, 'fromKey');
+        if ($method->getNumberOfRequiredParameters() > 1) {
+            return false;
+        }
+
+        $type = ($method->getParameters()[0] ?? null)?->getType();
+        if (null === $type) {
+            return true;
+        }
+
+        foreach ($type instanceof \ReflectionUnionType ? $type->getTypes() : [$type] as $candidate) {
+            if ($candidate instanceof \ReflectionNamedType && \in_array($candidate->getName(), ['string', 'mixed'], true)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     private function validateRouting(array $routing, string $nameKey, string $targetKey, string $contextErrorMessage): void
     {
