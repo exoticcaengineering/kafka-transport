@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Exoticca\KafkaMessenger\Tests\Unit\Transport;
 
+use Exoticca\KafkaMessenger\Tests\Fixtures\TestTombstone;
 use Exoticca\KafkaMessenger\Tests\ObjectMother\GeneralSettingMother;
 use Exoticca\KafkaMessenger\Transport\KafkaConnection;
 use Exoticca\KafkaMessenger\Transport\KafkaDeliveryReports;
@@ -515,5 +516,71 @@ class KafkaConnectionTest extends TestCase
     private function injectMockConsumer(): void
     {
         $this->setPropertyValue($this->connection, 'consumer', $this->consumer);
+    }
+
+    public function test_produce_only_sends_to_the_source_topic(): void
+    {
+        $this->producer->method('flush')->willReturn(\RD_KAFKA_RESP_ERR_NO_ERROR);
+        $this->producer->expects($this->once())
+            ->method('newTopic')
+            ->with('test-topic-2')
+            ->willReturn($this->producerTopic);
+        $this->injectMockProducer();
+
+        $this->connection->produce(0, 0, null, 'test-key', sourceTopic: 'test-topic-2');
+    }
+
+    public function test_produce_only_sends_to_a_source_topic_named_like_a_number(): void
+    {
+        $this->connection = new KafkaConnection(GeneralSettingMother::create([
+            'producer' => ['topics' => ['0', '00']],
+        ]));
+        $this->producer->method('flush')->willReturn(\RD_KAFKA_RESP_ERR_NO_ERROR);
+        $this->producer->expects($this->once())
+            ->method('newTopic')
+            ->with('0')
+            ->willReturn($this->producerTopic);
+        $this->injectMockProducer();
+
+        $this->connection->produce(0, 0, null, 'test-key', sourceTopic: '0');
+    }
+
+    public function test_produce_ignores_a_source_topic_of_another_transport(): void
+    {
+        $this->producer->method('flush')->willReturn(\RD_KAFKA_RESP_ERR_NO_ERROR);
+        $this->producer->expects($this->exactly(2))
+            ->method('newTopic')
+            ->willReturn($this->producerTopic);
+        $this->injectMockProducer();
+
+        $this->connection->produce(0, 0, null, 'test-key', sourceTopic: 'another-topic');
+    }
+
+    public function test_produce_sends_a_null_body(): void
+    {
+        $this->producer->method('newTopic')->willReturn($this->producerTopic);
+        $this->producer->method('flush')->willReturn(\RD_KAFKA_RESP_ERR_NO_ERROR);
+        $this->producerTopic->expects($this->exactly(2))
+            ->method('producev')
+            ->with(0, 0, null, 'test-key', []);
+
+        $this->injectMockProducer();
+
+        $this->connection->produce(0, 0, null, 'test-key');
+    }
+
+    public function test_tombstone_without_identifier_is_received_when_the_option_is_set(): void
+    {
+        $this->connection = new KafkaConnection(GeneralSettingMother::create([
+            'consumer' => ['tombstone' => TestTombstone::class],
+        ]));
+        $message = $this->createConfiguredMessage(\RD_KAFKA_RESP_ERR_NO_ERROR, []);
+        $message->payload = null;
+
+        $this->consumer->method('consume')->willReturn($message);
+        $this->consumer->expects($this->never())->method('commitAsync');
+        $this->injectMockConsumer();
+
+        $this->assertSame($message, $this->connection->get([])->current());
     }
 }

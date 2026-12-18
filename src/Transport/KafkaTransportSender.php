@@ -13,6 +13,7 @@ use Exoticca\KafkaMessenger\Transport\Stamp\KafkaMessageKeyStamp;
 use Exoticca\KafkaMessenger\Transport\Stamp\KafkaMessageVersionStamp;
 use Exoticca\KafkaMessenger\Transport\Stamp\KafkaNoFlushStamp;
 use Exoticca\KafkaMessenger\Transport\Stamp\KafkaMessageStamp;
+use Exoticca\KafkaMessenger\Transport\Stamp\KafkaTombstoneStamp;
 use Symfony\Component\Messenger\Envelope;
 use Symfony\Component\Messenger\Exception\TransportException;
 use Symfony\Component\Messenger\Transport\Sender\SenderInterface;
@@ -59,6 +60,12 @@ final class KafkaTransportSender implements SenderInterface
             $key = $keyStamp->key;
         }
 
+        $isTombstone = null !== $envelope->last(KafkaTombstoneStamp::class);
+
+        if ($isTombstone && null === $key) {
+            throw new TransportException('A tombstone needs a message key: add a KafkaMessageKeyStamp.');
+        }
+
         $forceFlush = true;
 
         if ($envelope->last(KafkaNoFlushStamp::class)) {
@@ -84,12 +91,16 @@ final class KafkaTransportSender implements SenderInterface
             $this->connection->produce(
                 partition: $partition,
                 messageFlags: $messageFlags,
-                body: $decodedEnvelope["body"],
+                body: $isTombstone ? null : $decodedEnvelope["body"],
                 key: $key,
                 headers: $decodedEnvelope["headers"] ?? [],
                 forceFlush: $forceFlush,
                 identifier: $identifier,
-                beforeProduceConvertBody: fn (string $topic) => $this->encodeWithSchemaRegistry($topic, $decodedEnvelope["body"], $avroRecordName, $targetVersion)
+                beforeProduceConvertBody: $isTombstone
+                    ? null
+                    : fn (string $topic) => $this->encodeWithSchemaRegistry($topic, $decodedEnvelope["body"], $avroRecordName, $targetVersion),
+                // A resent message must not overwrite or delete the same key in the transport's other topics.
+                sourceTopic: $messageStamp?->message()->topic_name ?? null,
             );
         } catch (Exception $e) {
             throw new TransportException($e->getMessage(), 0, $e);

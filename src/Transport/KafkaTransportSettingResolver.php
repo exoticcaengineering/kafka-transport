@@ -95,6 +95,7 @@ final class KafkaTransportSettingResolver
             validateSchema: $consumerOptions['validate_schema'],
             dlqTopic: $consumerOptions['dlq_topic'],
             commitOnReceive: $consumerOptions['commit_on_receive'],
+            tombstone: $consumerOptions['tombstone'],
         );
 
         $producerConfig = new ProducerSetting(

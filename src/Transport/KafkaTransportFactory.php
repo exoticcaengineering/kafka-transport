@@ -68,6 +68,7 @@ final readonly class KafkaTransportFactory implements TransportFactoryInterface
                     ? $this->schemaRegistryManager
                     : null,
                 logger: $this->logger,
+                tombstone: $options->consumer->tombstone,
             )
         );
     }

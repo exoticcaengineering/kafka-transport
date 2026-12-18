@@ -18,6 +18,7 @@ final class ConsumerSettingMother
             'commitAsync' => true,
             'validateSchema' => false,
             'commitOnReceive' => false,
+            'tombstone' => null,
         ];
 
         $settings = array_merge($defaults, $overrides);
@@ -30,6 +31,7 @@ final class ConsumerSettingMother
             (bool) $settings['commitAsync'],
             (bool) $settings['validateSchema'],
             commitOnReceive: (bool) $settings['commitOnReceive'],
+            tombstone: $settings['tombstone'],
         );
     }
 }
